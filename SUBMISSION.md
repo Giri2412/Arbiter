@@ -6,11 +6,13 @@
 
 A teacher needs an 800 mm strip tomorrow. Today's class can leave 1,088 mm of material on the rack and still leave nothing long enough. Offcut plans both classes together so the teacher can set aside tomorrow's piece before the first class starts.
 
-In the included simulation, the first class alone leaves lengths of 697, 244 and 147 mm. The second class would need a new 1,200 mm strip. Planning the same five pieces together uses only the three original offcuts. The printable plan marks tomorrow's piece in orange.
+In the included simulation, the first class alone leaves lengths of 697, 244 and 147 mm. The second class would need a new 1,200 mm strip. Planning the same five pieces together uses only the three original offcuts. A side-by-side comparison shows how many fresh strips each approach needs. The printable plan marks tomorrow's piece in orange.
 
 ## How we built it
 
 The app runs offline in a single HTML file. A JavaScript search tries increasing numbers of new strips, accounting for material lost with each cut. It backtracks when a placement blocks another piece and skips equivalent layouts. CSS draws the resulting plan to scale. Node.js tests check the example, capacity limits and material balance.
+
+The workshop log saves plans locally and lets teachers record actual new strips opened and discarded weight after each batch. A CSV export separates estimates from completed batches for analysis.
 
 ## Waste problem and measurement
 
