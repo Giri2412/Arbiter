@@ -66,8 +66,11 @@ progress{accent-color:#278366;width:100%}.metrics b{font-size:clamp(17px,2.2vw,3
 <div class=line><h2>Cloud backup</h2><small id=state>Device only</small></div>
 <p>One private backup per account. Back up manually after changes. Local records remain on this browser after sign-out.</p>
 <form id=login>
-<div class=pair><label>Email<input id=email type=email required autocomplete=username></label><label>Password<input type=password id=password required minlength=8 autocomplete=current-password></label></div>
-<button class=primary>Sign in</button> <button style="margin-top:10px" value=signup>Create account</button>
+<p id=hint></p>
+<div class=pair><label>Email<input id=email type=email required autocomplete=username></label><label>Password<input type=password id=password required minlength=1 autocomplete=current-password></label></div>
+<label id=repeat hidden>Confirm password<input id=again type=password required disabled autocomplete=new-password></label>
+<button class=primary id=submitAuth>Sign in</button>
+<div class=line style="margin-top:12px"><button type=button id=switchAuth>Create account</button><button type=button id=resend>Resend confirmation</button></div>
 </form>
 <div id=actions hidden><div class=line><button id=backup>Back up log</button><button id=restore>Merge backup</button><button id=forget>Delete backup</button><button id=logout>Sign out</button></div></div>
 <div id=team hidden><h2>Workshop handoffs</h2><p id=member></p><form id=share>
@@ -328,7 +331,16 @@ async function request(path,method,body,headers={}){
  }
  if(!response.ok){
   const problem=await response.json().catch(()=>({}))
-  throw Error(problem.msg||problem.message||'Request failed. Check your account and retry.')
+  const messages={
+   email_address_invalid:'Email address rejected. Check the spelling and use a real inbox. If the address is valid, the project email service may restrict recipients.',
+   email_address_not_authorized:'This project cannot send email to that address. The administrator must configure an email provider.',
+   invalid_credentials:'Email or password incorrect. If you are new, select Create account. Otherwise check your details and confirm your email.',
+   email_not_confirmed:'Confirm your email first. Check spam or use Resend confirmation.',
+   user_already_exists:'This account may already exist. Sign in instead.',
+   email_exists:'This account may already exist. Sign in instead.',
+   over_email_send_rate_limit:'Email limit reached. Wait before requesting another confirmation.'
+  }
+  throw Error(messages[problem.error_code||problem.code]||(response.status===429?'Too many attempts. Please wait and retry.':problem.msg||problem.message||'Request failed. Check your account and retry.'))
  }
  const text=await response.text()
  return text?JSON.parse(text):null
@@ -338,21 +350,73 @@ async function cloudTask(fn){
  buttons.forEach(b=>b.disabled=true)
  el('status').textContent='Connecting…'
  try{el('status').textContent=await fn()}
- catch(err){el('status').textContent=err.message}
+ catch(err){el('status').textContent=err.name==='TimeoutError'||err.message==='Failed to fetch'?'Connection failed. Check your internet connection and retry.':err.message}
  finally{buttons.forEach(b=>b.disabled=false)}
+}
+let registering=false
+function authMode(create){
+ registering=create
+ el('password').value=''
+ el('password').minLength=create?8:1
+ el('password').autocomplete=create?'new-password':'current-password'
+ el('repeat').hidden=!create
+ el('again').disabled=!create
+ el('again').value=''
+ el('submitAuth').textContent=create?'Create account':'Sign in'
+ el('switchAuth').textContent=create?'Already registered? Sign in':'Create account'
+ el('status').textContent=''
+ el('hint').textContent=create?'Use an inbox you can access and at least 8 characters. Confirm your email before signing in.':'Use your existing workshop account. New here? Choose Create account first.'
+}
+el('switchAuth').onclick=()=>authMode(!registering)
+function address(){
+ const email=el('email').value.trim()
+ if(!el('email').reportValidity())return
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+  el('status').textContent='Enter a complete email address including the domain.'
+  return
+ }
+ return email
+}
+const redirect='?redirect_to='+encodeURIComponent('https://giri2412.github.io/Arbiter/')
+const confirmation='Check your inbox and spam folder for a confirmation link. After confirming, return here and sign in. If you already have an account, sign in directly.'
+el('resend').onclick=()=>{
+ const email=address()
+ if(email)cloudTask(async()=>{
+  await request('/auth/v1/resend'+redirect,'POST',{type:'signup',email})
+  return 'If confirmation is pending, check your inbox. Wait before requesting another email.'
+ })
 }
 el('login').onsubmit=e=>{
  e.preventDefault()
- const signup=e.submitter?.value==='signup'
- const credentials={email:el('email').value.trim(),password:el('password').value}
- el('password').value=''
+ const email=address(),password=el('password').value
+ if(!email)return
+ if(registering&&password!==el('again').value){
+  el('status').textContent='Passwords do not match. Re-enter the confirmation.'
+  return
+ }
+ const signup=registering
  cloudTask(async()=>{
-  const data=await request('/auth/v1/'+(signup?'signup':'token?grant_type=password'),'POST',credentials)
-  if(!data.access_token)return 'Check your email for confirmation, then sign in here.'
+  const data=await request('/auth/v1/'+(signup?'signup'+redirect:'token?grant_type=password'),'POST',{email,password})
+  if(!data?.access_token){
+   if(!signup)throw Error('No session returned. Please sign in again.')
+   authMode(false)
+   return confirmation
+  }
+  authMode(false)
   signedIn(data)
   return 'Signed in for this page session. Choose a backup action.'
  })
 }
+authMode(false)
+function confirmationReturn(){
+ const params=new URLSearchParams(location.hash.slice(1))
+ if(!params.has('access_token')&&!params.has('error_description'))return
+ history.replaceState(null,'',location.pathname+location.search)
+ el('navcloud').click()
+ el('status').textContent=params.has('error_description')?'The link could not be verified. Request another confirmation email.':'Back from verification. Sign in with your email and password.'
+}
+window.addEventListener('DOMContentLoaded',confirmationReturn)
+window.addEventListener('hashchange',confirmationReturn)
 const endpoint='/rest/v1/offcut_backups'
 el('backup').onclick=()=>{
  if(!rows.length){el('status').textContent='Save a batch first.';return}
