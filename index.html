@@ -1,0 +1,98 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Offcut • Workshop planner</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ee;color:#183932;font:16px Arial,sans-serif}main,header{max-width:1180px;margin:auto;padding:22px}header,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #cdd5cb;font-size:25px;letter-spacing:-1px}small,label,summary{font:bold 12px monospace;letter-spacing:1px;text-transform:uppercase}h1{font:normal clamp(36px,5vw,62px) Georgia;margin:8px 0 22px;letter-spacing:-2px}h2{font-size:21px;margin:0 0 16px}section,aside{background:white;border:1px solid #dddeda;border-radius:18px;padding:24px}article{display:grid;grid-template-columns:330px 1fr;gap:20px}input,button{font:inherit;color:inherit;padding:11px;border-radius:8px;border:1px solid #ccd5cd}input{width:100%;margin:6px 0 18px;background:#fafbf8}button{cursor:pointer;font-weight:bold;background:#e7efea;border:none;font-size:14px}button:hover{filter:brightness(.92)}.primary{background:#194d40;color:white;width:100%}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;background:#123e35;color:#fff;padding:22px;border-radius:14px;margin-bottom:24px}.metrics b{display:block;font-size:32px;color:#d8fc83;margin-bottom:5px}p,footer{line-height:1.5;color:#526961;font-size:14px}.bar{display:flex;height:44px;margin:8px 0 20px;background:#eef0ec;border-radius:6px;overflow:hidden}.bar span{display:grid;place-content:center;min-width:0;flex-shrink:0;overflow:hidden;font:bold 14px monospace;white-space:nowrap;box-shadow:inset -1px 0 white}.piece{background:#98d9be}.reserve{background:#ffbb79}.rest{background:repeating-linear-gradient(120deg,#e2e7df 0 4px,#f7f9f5 4px 8px)}.note{background:#f1f6da;padding:14px;border-radius:10px}summary{cursor:pointer}footer{margin-top:18px}.pair{display:flex;gap:12px}.pair label{flex:1;min-width:0}label input{font:16px Arial} @media(max-width:800px){article{grid-template-columns:1fr}main,section,aside{padding:14px}.metrics{font-size:12px;padding:12px}.metrics b{font-size:22px}}@media print{aside,button,header small{display:none}article{display:block}body{print-color-adjust:exact}}
+</style>
+<header><b>◩ Offcut</b><small>School workshop &nbsp; / &nbsp; Material planning</small><button onclick="sample()">Load example ↻</button></header>
+<main><h1>Give scraps a second cut.</h1>
+<article><aside><h2>Project inputs</h2><p>Use matching strips of one material and cross-section. Enter lengths in mm, separated by commas.</p>
+<form id=job>
+<label>Offcuts on hand<input id=stock required></label>
+<label>Today's pieces<input id=need required></label>
+<label>Next class · optional<input id=future placeholder="e.g. 800"></label>
+<div class=pair><label>New strip<input id=size type=number min=1 max=100000 required></label><label>Cut loss<input id=loss type=number min=0 max=100 required></label></div>
+<button class=primary>Calculate cut plan →</button></form>
+<p>Allow one cut loss per piece, including end pieces. Up to 12 pieces and 12 offcuts.</p>
+<button onclick="carry()">Use remaining stock →</button>
+</aside><section id=output aria-live=polite></section></article>
+<footer>OFFCUT &nbsp; / &nbsp; Planning estimates only. Check dimensions and material condition before use. All calculations run on this device.</footer></main>
+<script>
+const el=id=>document.getElementById(id)
+function solve(stock,parts,size,loss){
+ // Try progressively larger purchase budgets. Equal residual capacities are interchangeable.
+ const order=parts.slice().sort((a,b)=>b.n-a.n)
+ const sum=a=>a.reduce((x,y)=>x+y,0)
+ const total=sum(order.map(p=>p.n+loss))
+ let visits=0
+ for(let k=Math.max(0,Math.ceil((total-sum(stock))/size));k<=parts.length;k++){
+  const bins=stock.concat(Array(k).fill(size)).map((length,i)=>({length,left:length,id:i<stock.length?'Offcut '+(i+1):'New '+(i-stock.length+1),cuts:[]}))
+  const seen=new Set()
+  function fit(i){
+   if(i===order.length)return true
+   if(++visits>150000)throw Error('Search limit reached. Split this batch into smaller jobs.')
+   const key=i+'|'+bins.map(b=>b.left).sort().join()
+   if(seen.has(key))return false
+   seen.add(key)
+   const p=order[i],cost=p.n+loss, tried=new Set()
+   for(const b of bins.slice().sort((a,b)=>a.left-b.left)){
+    if(b.left<cost||tried.has(b.left))continue
+    tried.add(b.left)
+    b.left-=cost
+    b.cuts.push(p)
+    if(fit(i+1))return true
+    b.cuts.pop()
+    b.left+=cost
+   }
+   return false
+  }
+  if(fit(0))return {bins,k}
+ }
+ throw Error('A piece including cut loss is too long for available stock. Check lengths.')
+}
+let remaining
+const out=el('output')
+function list(id){
+ const s=el(id).value.trim()
+ if(!s&&id==='future')return []
+ const a=s.split(',').map(Number)
+ if(a.length>12||a.some(n=>!Number.isInteger(n)||n<1||n>100000))throw Error('Enter up to 12 whole lengths from 1 to 100000 mm per list.')
+ return a
+}
+function render(){
+ remaining=null
+ try{
+ const stock=list('stock'),today=list('need').map(n=>({n})),later=list('future').map(n=>({n,later:true}))
+ const parts=today.concat(later),size=+el('size').value,loss=+el('loss').value
+ if(parts.length>12)throw Error('Use up to 12 pieces across both classes.')
+ const {bins,k}=solve(stock,parts,size,loss)
+ const left=bins.map(b=>b.left).filter(Boolean)
+ let baseline
+ try{baseline=solve([],parts,size,loss).k}catch{baseline=null}
+ const reuse=bins.slice(0,stock.length).flatMap(b=>b.cuts).reduce((s,p)=>s+p.n,0)
+ const segment=(n,c,l)=>n?'<span class="'+c+'" style="width:'+100*n/l+'%">'+(n/l>.095?n:'')+'</span>':''
+ out.innerHTML=`<div class=metrics><div><b>${baseline===null?'—':baseline-k}</b>New strips avoided</div><div><b>${reuse}</b>mm reused</div><div><b>${k}</b>New strips needed</div></div>
+ <div class=line><h2>Cut plan</h2><small>${parts.length} pieces · mm</small></div>
+ <p><i style='color:#36986f'>■</i> Today &nbsp; <i style='color:#ed9236'>■</i> Next class &nbsp; ▧ Remaining &nbsp; · &nbsp; ${loss*parts.length} mm cut loss</p>
+ ${bins.map(b=>`<div class=line><b>${b.id} · ${b.length}</b><small>${b.left} mm left</small></div>
+ <div class=bar>${b.cuts.map(p=>segment(p.n,p.later?'reserve':'piece',b.length)+segment(loss,'',b.length)).join('')}${segment(b.left,'rest',b.length)}</div>`).join('')}
+ <p class=note>${baseline===null?'New stock alone cannot be compared.':`Using only new stock would take ${baseline} strips. This plan needs ${k}, avoiding ${(baseline-k)*size} mm of new stock.`} ${later.length?'Keep orange pieces for the next class.':''}</p>
+ <details><summary>Cut list &amp; material balance</summary>${bins.map(b=>'<p>'+b.id+' — '+(b.cuts.map(p=>p.n+(p.later?' (next class)':' (today)')).join(' + ')||'unused')+' → '+b.left+' mm left</p>').join('')}<p>${bins.reduce((s,b)=>s+b.length,0)} mm input = ${parts.reduce((s,p)=>s+p.n,0)} mm parts + ${parts.length*loss} mm loss + ${left.reduce((a,b)=>a+b,0)} mm remaining.</p></details><br><button onclick="document.querySelector('details').open=true;window.print()">Print / Save PDF</button>`
+ remaining=left
+ }catch(e){out.textContent=e.message}
+}
+function sample(){
+ Object.entries({stock:'1000, 930, 700',need:'550, 350, 330, 300',future:'800',size:1200,loss:3}).forEach(([id,v])=>el(id).value=v)
+ render()
+}
+function carry(){
+ if(!remaining||!remaining.length||remaining.length>12)return alert('Calculate a plan with 1–12 remaining strips first.')
+ if(!confirm('After both classes are cut, replace inputs with the remaining lengths?'))return
+ el('stock').value=remaining.join(', ')
+ el('need').value=el('future').value=''
+ el('need').focus()
+ dirty()
+}
+function dirty(){remaining=null;out.textContent='Calculate to see the updated plan.'}
+el('job').oninput=dirty
+el('job').onsubmit=e=>{e.preventDefault();render()}
+sample()
+</script></html>
