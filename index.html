@@ -1,6 +1,9 @@
 <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Offcut • Workshop planner</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f6f5ee;color:#183932;font:16px Arial,sans-serif}main,header{max-width:1180px;margin:auto;padding:22px}header,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #cdd5cb;font-size:25px;letter-spacing:-1px}small,label,summary{font:bold 12px monospace;letter-spacing:1px;text-transform:uppercase}h1{font:normal clamp(36px,5vw,62px) Georgia;margin:8px 0 22px;letter-spacing:-2px}h2{font-size:21px;margin:0 0 16px}section,aside{background:white;border:1px solid #dddeda;border-radius:18px;padding:24px}article{display:grid;grid-template-columns:330px 1fr;gap:20px}input,button{font:inherit;color:inherit;padding:11px;border-radius:8px;border:1px solid #ccd5cd}input{width:100%;margin:6px 0 18px;background:#fafbf8}button{cursor:pointer;font-weight:bold;background:#e7efea;border:none;font-size:14px}button:hover{filter:brightness(.92)}.primary{background:#194d40;color:white;width:100%}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;background:#123e35;color:#fff;padding:22px;border-radius:14px;margin-bottom:24px}.metrics b{display:block;font-size:32px;color:#d8fc83;margin-bottom:5px}p,footer{line-height:1.5;color:#526961;font-size:14px}.bar{display:flex;height:44px;margin:8px 0 20px;background:#eef0ec;border-radius:6px;overflow:hidden}.bar span{display:grid;place-content:center;min-width:0;flex-shrink:0;overflow:hidden;font:bold 14px monospace;white-space:nowrap;box-shadow:inset -1px 0 white}.piece{background:#98d9be}.reserve{background:#ffbb79}.rest{background:repeating-linear-gradient(120deg,#e2e7df 0 4px,#f7f9f5 4px 8px)}.note{background:#f1f6da;padding:14px;border-radius:10px}summary{cursor:pointer}footer{margin-top:18px}.pair{display:flex;gap:12px}.pair label{flex:1;min-width:0}label input{font:16px Arial} @media(max-width:800px){article{grid-template-columns:1fr}main,section,aside{padding:14px}.metrics{font-size:12px;padding:12px}.metrics b{font-size:22px}}@media print{aside,button,header small{display:none}article{display:block}body{print-color-adjust:exact}}
+select{display:block;width:100%;font:16px Arial;padding:10px;margin:6px 0 18px;background:#fafbf8;color:inherit;border:1px solid #ccd5cd;border-radius:8px}
+[hidden]{display:none!important}.entry{border-top:1px solid #ddd;padding:12px 0;overflow-wrap:anywhere}.entry p{flex:1;min-width:140px}#summary{margin:16px 0;font-weight:bold}button:disabled{opacity:.5;cursor:default}
+@media print{#journal{display:none}}
 </style>
 <header><b>◩ Offcut</b><small>School workshop &nbsp; / &nbsp; Material planning</small><button onclick="sample()">Load example ↻</button></header>
 <main><h1>Give scraps a second cut.</h1>
@@ -14,6 +17,19 @@
 <p>Allow one cut loss per piece, including end pieces. Up to 12 pieces and 12 offcuts.</p>
 <button onclick="carry()">Use remaining stock →</button>
 </aside><section id=output aria-live=polite></section></article>
+<section id="journal" style="margin-top:20px">
+<div class=line><h2>Workshop log</h2><button id=download>Export CSV ↓</button></div>
+<p>Save a plan now or record a completed batch with measured results. Each entry stays in this browser. Export before clearing site data.</p>
+<form id=record>
+<div class=pair><label>Batch name<input id=batch required maxlength=50 pattern=".*\S.*" placeholder="Class A · pine"></label>
+<label>Entry type<select id=kind><option value=plan>Saved plan</option><option value=actual>Completed batch</option></select></label></div>
+<div class=pair id=measure hidden>
+<label>New strips opened<input id=opened type=number required min=0 max=999 disabled></label>
+<label>Discarded grams<input id=grams type=number required min=0 max=999999 step=any disabled></label>
+</div>
+<button class=primary>Save entry</button></form>
+<p role=status id=notice></p><div id=summary></div><div id=entries></div>
+</section>
 <footer>OFFCUT &nbsp; / &nbsp; Planning estimates only. Check dimensions and material condition before use. All calculations run on this device.</footer></main>
 <script>
 const el=id=>document.getElementById(id)
@@ -48,7 +64,7 @@ function solve(stock,parts,size,loss){
  }
  throw Error('A piece including cut loss is too long for available stock. Check lengths.')
 }
-let remaining
+let remaining,plannedCount
 const out=el('output')
 function list(id){
  const s=el(id).value.trim()
@@ -64,6 +80,15 @@ function render(){
  const parts=today.concat(later),size=+el('size').value,loss=+el('loss').value
  if(parts.length>12)throw Error('Use up to 12 pieces across both classes.')
  const {bins,k}=solve(stock,parts,size,loss)
+ plannedCount=k
+ let comparison=''
+ if(later.length){
+  try{
+   const first=solve(stock,today,size,loss)
+   const next=solve(first.bins.map(b=>b.left),later,size,loss)
+   comparison='<p class=note><b>Two classes, same stock</b><br>New strips when planned separately · '+(first.k+next.k)+' &nbsp; Together · '+k+'</p>'
+  }catch{comparison='<p>Separate planning comparison unavailable.</p>'}
+ }
  const left=bins.map(b=>b.left).filter(Boolean)
  let baseline
  try{baseline=solve([],parts,size,loss).k}catch{baseline=null}
@@ -75,7 +100,7 @@ function render(){
  ${bins.map(b=>`<div class=line><b>${b.id} · ${b.length}</b><small>${b.left} mm left</small></div>
  <div class=bar>${b.cuts.map(p=>segment(p.n,p.later?'reserve':'piece',b.length)+segment(loss,'',b.length)).join('')}${segment(b.left,'rest',b.length)}</div>`).join('')}
  <p class=note>${baseline===null?'New stock alone cannot be compared.':`Using only new stock would take ${baseline} strips. This plan needs ${k}, avoiding ${(baseline-k)*size} mm of new stock.`} ${later.length?'Keep orange pieces for the next class.':''}</p>
- <details><summary>Cut list &amp; material balance</summary>${bins.map(b=>'<p>'+b.id+' — '+(b.cuts.map(p=>p.n+(p.later?' (next class)':' (today)')).join(' + ')||'unused')+' → '+b.left+' mm left</p>').join('')}<p>${bins.reduce((s,b)=>s+b.length,0)} mm input = ${parts.reduce((s,p)=>s+p.n,0)} mm parts + ${parts.length*loss} mm loss + ${left.reduce((a,b)=>a+b,0)} mm remaining.</p></details><br><button onclick="document.querySelector('details').open=true;window.print()">Print / Save PDF</button>`
+ ${comparison}<details><summary>Cut list &amp; material balance</summary>${bins.map(b=>'<p>'+b.id+' — '+(b.cuts.map(p=>p.n+(p.later?' (next class)':' (today)')).join(' + ')||'unused')+' → '+b.left+' mm left</p>').join('')}<p>${bins.reduce((s,b)=>s+b.length,0)} mm input = ${parts.reduce((s,p)=>s+p.n,0)} mm parts + ${parts.length*loss} mm loss + ${left.reduce((a,b)=>a+b,0)} mm remaining.</p></details><br><button onclick="document.querySelector('details').open=true;window.print()">Print / Save PDF</button>`
  remaining=left
  }catch(e){out.textContent=e.message}
 }
@@ -94,5 +119,82 @@ function carry(){
 function dirty(){remaining=null;out.textContent='Calculate to see the updated plan.'}
 el('job').oninput=dirty
 el('job').onsubmit=e=>{e.preventDefault();render()}
+const fields=['stock','need','future','size','loss']
+const key='offcut.log.v1'
+let rows=[]
+function displayLog(){
+ const done=rows.filter(r=>r.actual)
+ const total=k=>done.reduce((s,r)=>s+r[k],0)
+ el('summary').textContent=done.length
+  ? done.length+' completed · '+total('opened')+' new strips opened · '+Number(total('grams').toFixed(2))+' g discarded'
+  :'No measured batches yet.'
+ el('download').disabled=!rows.length
+ el('entries').replaceChildren()
+ for(const row of rows){
+  const line=document.createElement('div')
+  line.className='line entry'
+  const label=document.createElement('strong')
+  label.textContent=row.name
+  const info=document.createElement('p')
+  info.textContent=new Date(row.date).toLocaleDateString()+' · '+row.planned+' new planned'+(row.actual?' · '+row.opened+' opened · '+row.grams+' g discarded':' · Plan only')
+  const load=document.createElement('button')
+  load.textContent='Restore inputs'
+  load.onclick=()=>{
+   fields.forEach((k,i)=>el(k).value=row.inputs[i])
+   el('batch').value=row.name
+   resetMeasurements()
+   render()
+   window.scrollTo(0,0)
+  }
+  const remove=document.createElement('button')
+  remove.textContent='Delete'
+  remove.onclick=()=>{if(confirm('Delete this entry?'))persist(rows.filter(r=>r!==row),'Entry deleted.')}
+  line.append(label,info,load,remove)
+  el('entries').append(line)
+ }
+}
+function persist(next,message){
+ try{localStorage.setItem(key,JSON.stringify(next))}
+ catch{el('notice').textContent='Unable to save. Check browser storage permissions and space.';return false}
+ rows=next
+ displayLog()
+ el('notice').textContent=message
+ return true
+}
+function toggleMeasures(){
+ const enabled=el('kind').value==='actual'
+ el('measure').hidden=!enabled
+ el('opened').disabled=el('grams').disabled=!enabled
+}
+function resetMeasurements(){
+ el('kind').value='plan'
+ el('opened').value=el('grams').value=''
+ toggleMeasures()
+}
+el('kind').onchange=toggleMeasures
+el('record').onsubmit=e=>{
+ e.preventDefault()
+ if(!remaining){el('notice').textContent='Calculate a valid plan before saving.';return}
+ const actual=el('kind').value==='actual'
+ const row={name:el('batch').value.trim(),date:new Date().toISOString(),inputs:fields.map(k=>el(k).value),planned:plannedCount,actual,opened:actual?+el('opened').value:null,grams:actual?+el('grams').value:null}
+ if(persist([row,...rows],actual?'Measurements recorded.':'Plan saved.')){el('record').reset();resetMeasurements()}
+}
+function csvCell(value){
+ let s=String(value??'')
+ if(/^\s*[=+@-]/.test(s))s="'"+s
+ return '"'+s.replaceAll('"','""')+'"'
+}
+el('download').onclick=()=>{
+ const lines=[['Date UTC','Batch','Type',...fields,'Planned new','Opened','Discarded g'],...rows.map(r=>[r.date,r.name,r.actual?'Completed':'Plan',...r.inputs,r.planned,r.opened,r.grams])]
+ const csv=lines.map(line=>line.map(csvCell).join(',')).join('\r\n')
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}))
+ a.download='offcut-log.csv'
+ a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+try{rows=JSON.parse(localStorage.getItem(key)||'[]');displayLog()}
+catch{el('notice').textContent='Cannot read saved entries in this browser.'}
+
 sample()
 </script></html>
