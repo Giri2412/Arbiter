@@ -3,7 +3,7 @@
 *{box-sizing:border-box}body{margin:0;background:#f6f5ee;color:#183932;font:16px Arial,sans-serif}main,header{max-width:1180px;margin:auto;padding:22px}header,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #cdd5cb;font-size:25px;letter-spacing:-1px}small,label,summary{font:bold 12px monospace;letter-spacing:1px;text-transform:uppercase}h1{font:normal clamp(36px,5vw,62px) Georgia;margin:8px 0 22px;letter-spacing:-2px}h2{font-size:21px;margin:0 0 16px}section,aside{background:white;border:1px solid #dddeda;border-radius:18px;padding:24px}article{display:grid;grid-template-columns:330px 1fr;gap:20px}input,button{font:inherit;color:inherit;padding:11px;border-radius:8px;border:1px solid #ccd5cd}input{width:100%;margin:6px 0 18px;background:#fafbf8}button{cursor:pointer;font-weight:bold;background:#e7efea;border:none;font-size:14px}button:hover{filter:brightness(.92)}.primary{background:#194d40;color:white;width:100%}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;background:#123e35;color:#fff;padding:22px;border-radius:14px;margin-bottom:24px}.metrics b{display:block;font-size:32px;color:#d8fc83;margin-bottom:5px}p,footer{line-height:1.5;color:#526961;font-size:14px}.bar{display:flex;height:44px;margin:8px 0 20px;background:#eef0ec;border-radius:6px;overflow:hidden}.bar span{display:grid;place-content:center;min-width:0;flex-shrink:0;overflow:hidden;font:bold 14px monospace;white-space:nowrap;box-shadow:inset -1px 0 white}.piece{background:#98d9be}.reserve{background:#ffbb79}.rest{background:repeating-linear-gradient(120deg,#e2e7df 0 4px,#f7f9f5 4px 8px)}.note{background:#f1f6da;padding:14px;border-radius:10px}summary{cursor:pointer}footer{margin-top:18px}.pair{display:flex;gap:12px}.pair label{flex:1;min-width:0}label input{font:16px Arial} @media(max-width:800px){article{grid-template-columns:1fr}main,section,aside{padding:14px}.metrics{font-size:12px;padding:12px}.metrics b{font-size:22px}}@media print{aside,button,header small{display:none}article{display:block}body{print-color-adjust:exact}}
 select{display:block;width:100%;font:16px Arial;padding:10px;margin:6px 0 18px;background:#fafbf8;color:inherit;border:1px solid #ccd5cd;border-radius:8px}
 [hidden]{display:none!important}.entry{border-top:1px solid #ddd;padding:12px 0;overflow-wrap:anywhere}.entry p{flex:1;min-width:140px}#summary{margin:16px 0;font-weight:bold}button:disabled{opacity:.5;cursor:default}
-@media print{#journal{display:none}}
+@media print{#cloud,#journal{display:none}}
 </style>
 <header><b>◩ Offcut</b><small>School workshop &nbsp; / &nbsp; Material planning</small><button onclick="sample()">Load example ↻</button></header>
 <main><h1>Give scraps a second cut.</h1>
@@ -19,7 +19,7 @@ select{display:block;width:100%;font:16px Arial;padding:10px;margin:6px 0 18px;b
 </aside><section id=output aria-live=polite></section></article>
 <section id="journal" style="margin-top:20px">
 <div class=line><h2>Workshop log</h2><button id=download>Export CSV ↓</button></div>
-<p>Save a plan now or record a completed batch with measured results. Each entry stays in this browser. Export before clearing site data.</p>
+<p>Save a plan now or record a completed batch with measured results. Entries stay on this device until you choose to back up. Export before clearing site data.</p>
 <form id=record>
 <div class=pair><label>Batch name<input id=batch required maxlength=50 pattern=".*\S.*" placeholder="Class A · pine"></label>
 <label>Entry type<select id=kind><option value=plan>Saved plan</option><option value=actual>Completed batch</option></select></label></div>
@@ -27,10 +27,20 @@ select{display:block;width:100%;font:16px Arial;padding:10px;margin:6px 0 18px;b
 <label>New strips opened<input id=opened type=number required min=0 max=999 disabled></label>
 <label>Discarded grams<input id=grams type=number required min=0 max=999999 step=any disabled></label>
 </div>
-<button class=primary>Save entry</button></form>
-<p role=status id=notice></p><div id=summary></div><div id=entries></div>
+<button id=save disabled class=primary>Save entry</button><button id=cancel type=button hidden>Cancel update</button></form>
+<p role=status id=notice></p><div id=summary></div><div class=pair style="margin-top:16px"><label>Find a batch<input type=search id=search placeholder="Search by name"></label><label>Show<select id=filter><option value=all>All entries</option><option value=plan>Plans</option><option value=actual>Completed</option></select></label></div><div id=entries></div>
 </section>
-<footer>OFFCUT &nbsp; / &nbsp; Planning estimates only. Check dimensions and material condition before use. All calculations run on this device.</footer></main>
+<section id=cloud style="margin-top:20px">
+<div class=line><h2>Cloud backup</h2><small id=state>Device only</small></div>
+<p>One private backup per account. Back up manually after changes. Local records remain on this browser after sign-out.</p>
+<form id=login>
+<div class=pair><label>Email<input id=email type=email required autocomplete=username></label><label>Password<input type=password id=password required minlength=8 autocomplete=current-password></label></div>
+<button class=primary>Sign in</button> <button style="margin-top:10px" value=signup>Create account</button>
+</form>
+<div id=actions hidden><div class=line><button id=backup>Back up log</button><button id=restore>Merge backup</button><button id=forget>Delete backup</button><button id=logout>Sign out</button></div></div>
+<p id=status role=status></p>
+</section>
+<footer>OFFCUT &nbsp; / &nbsp; Planning estimates only. Check dimensions and material condition before use. Calculations run locally. Cloud backup is optional.</footer></main>
 <script>
 const el=id=>document.getElementById(id)
 function solve(stock,parts,size,loss){
@@ -105,12 +115,14 @@ function render(){
  }catch(e){out.textContent=e.message}
 }
 function sample(){
+ resetEdit()
  Object.entries({stock:'1000, 930, 700',need:'550, 350, 330, 300',future:'800',size:1200,loss:3}).forEach(([id,v])=>el(id).value=v)
  render()
 }
 function carry(){
  if(!remaining||!remaining.length||remaining.length>12)return alert('Calculate a plan with 1–12 remaining strips first.')
  if(!confirm('After both classes are cut, replace inputs with the remaining lengths?'))return
+ resetEdit()
  el('stock').value=remaining.join(', ')
  el('need').value=el('future').value=''
  el('need').focus()
@@ -131,6 +143,8 @@ function displayLog(){
  el('download').disabled=!rows.length
  el('entries').replaceChildren()
  for(const row of rows){
+  if(!row.name.toLowerCase().includes(el('search').value.trim().toLowerCase()))continue
+  if(el('filter').value!=='all'&&el('filter').value!==(row.actual?'actual':'plan'))continue
   const line=document.createElement('div')
   line.className='line entry'
   const label=document.createElement('strong')
@@ -140,26 +154,83 @@ function displayLog(){
   const load=document.createElement('button')
   load.textContent='Restore inputs'
   load.onclick=()=>{
+   resetEdit()
    fields.forEach((k,i)=>el(k).value=row.inputs[i])
    el('batch').value=row.name
    resetMeasurements()
    render()
    window.scrollTo(0,0)
   }
+  const edit=document.createElement('button')
+  edit.textContent=row.actual?'Edit results':'Complete plan'
+  edit.onclick=()=>{
+   load.onclick()
+   editing=row
+   el('kind').value='actual'
+   toggleMeasures()
+   el('opened').value=row.opened??''
+   el('grams').value=row.grams??''
+   el('cancel').hidden=false
+   el('save').textContent='Update '+row.name
+   el('opened').focus()
+  }
   const remove=document.createElement('button')
   remove.textContent='Delete'
-  remove.onclick=()=>{if(confirm('Delete this entry?'))persist(rows.filter(r=>r!==row),'Entry deleted.')}
-  line.append(label,info,load,remove)
+  remove.onclick=()=>{if(confirm('Delete this entry?'))persist(rows.filter(r=>r!==row),'Entry deleted.').then(()=>{if(editing===row)resetEdit()}).catch(()=>{})}
+  line.append(label,info,load,edit,remove)
   el('entries').append(line)
  }
 }
-function persist(next,message){
- try{localStorage.setItem(key,JSON.stringify(next))}
- catch{el('notice').textContent='Unable to save. Check browser storage permissions and space.';return false}
- rows=next
+let database,revision=0,editing=null
+function resetEdit(){
+ editing=null
+ el('record').reset()
+ resetMeasurements()
+ el('cancel').hidden=true
+ el('save').textContent='Save entry'
+}
+el('cancel').onclick=resetEdit
+el('search').oninput=el('filter').onchange=displayLog
+async function openLog(){
+ const req=indexedDB.open('offcut',1)
+ req.onupgradeneeded=()=>req.result.createObjectStore('workshop')
+ database=await new Promise((resolve,reject)=>{
+  req.onsuccess=()=>resolve(req.result)
+  req.onerror=()=>reject(req.error)
+ })
+ const get=database.transaction('workshop').objectStore('workshop').get('log')
+ const data=await new Promise((resolve,reject)=>{
+  get.onsuccess=()=>resolve(get.result)
+  get.onerror=()=>reject(get.error)
+ })
+ if(data){rows=data.rows;revision=data.revision}
+ else{
+  const previous=JSON.parse(localStorage.getItem(key)||'[]')
+  if(!Array.isArray(previous))throw Error('Cannot import old log.')
+  await persist(previous,previous.length?'Imported previous log.':'')
+  localStorage.removeItem(key)
+ }
  displayLog()
- el('notice').textContent=message
- return true
+ el('save').disabled=false
+}
+async function persist(next,message){
+ try{
+  await new Promise((resolve,reject)=>{
+   const tx=database.transaction('workshop','readwrite')
+   const store=tx.objectStore('workshop')
+   const get=store.get('log')
+   get.onsuccess=()=>{
+    if((get.result?.revision||0)!==revision){tx.abort();return}
+    store.put({revision:revision+1,rows:next},'log')
+   }
+   tx.oncomplete=resolve
+   tx.onabort=()=>reject(Error('Could not save. Reload to check for changes in another tab or free browser space.'))
+  })
+  revision++
+  rows=next
+  displayLog()
+  el('notice').textContent=message
+ }catch(err){el('notice').textContent=err.message;throw err}
 }
 function toggleMeasures(){
  const enabled=el('kind').value==='actual'
@@ -172,12 +243,16 @@ function resetMeasurements(){
  toggleMeasures()
 }
 el('kind').onchange=toggleMeasures
-el('record').onsubmit=e=>{
+el('record').onsubmit=async e=>{
  e.preventDefault()
  if(!remaining){el('notice').textContent='Calculate a valid plan before saving.';return}
  const actual=el('kind').value==='actual'
- const row={name:el('batch').value.trim(),date:new Date().toISOString(),inputs:fields.map(k=>el(k).value),planned:plannedCount,actual,opened:actual?+el('opened').value:null,grams:actual?+el('grams').value:null}
- if(persist([row,...rows],actual?'Measurements recorded.':'Plan saved.')){el('record').reset();resetMeasurements()}
+ const row={name:el('batch').value.trim(),date:editing?.date||new Date().toISOString(),inputs:fields.map(k=>el(k).value),planned:plannedCount,actual,opened:actual?+el('opened').value:null,grams:actual?+el('grams').value:null}
+ el('save').disabled=true
+ try{
+  await persist(editing?rows.map(r=>r===editing?row:r):[row,...rows],actual?'Measurements recorded.':'Plan saved.')
+  resetEdit()
+ }catch{}finally{el('save').disabled=false}
 }
 function csvCell(value){
  let s=String(value??'')
@@ -193,8 +268,91 @@ el('download').onclick=()=>{
  a.click()
  setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
-try{rows=JSON.parse(localStorage.getItem(key)||'[]');displayLog()}
-catch{el('notice').textContent='Cannot read saved entries in this browser.'}
+const base='https://icfpvxfabwyxfdpaujia.supabase.co'
+const publicKey='sb_publishable_xrdj-fbMH7C5tLQCrxfkDQ_7dVm82Qt'
+let session=null
+function signedIn(value){
+ session=value
+ el('state').textContent=value?value.user.email:'Device only'
+ el('actions').hidden=!value
+ el('login').hidden=!!value
+}
+async function request(path,method,body,headers={}){
+ const h={apikey:publicKey,'Content-Type':'application/json',...headers}
+ if(session)h.Authorization='Bearer '+session.access_token
+ const response=await fetch(base+path,{method,headers:h,body:JSON.stringify(body),signal:AbortSignal.timeout(15000)})
+ if(response.status===401&&session){
+  signedIn(null)
+  throw Error('Session expired. Sign in again.')
+ }
+ if(!response.ok){
+  const problem=await response.json().catch(()=>({}))
+  throw Error(problem.msg||problem.message||'Request failed. Check your account and retry.')
+ }
+ const text=await response.text()
+ return text?JSON.parse(text):null
+}
+async function cloudTask(fn){
+ const buttons=el('cloud').querySelectorAll('button')
+ buttons.forEach(b=>b.disabled=true)
+ el('status').textContent='Connecting…'
+ try{el('status').textContent=await fn()}
+ catch(err){el('status').textContent=err.message}
+ finally{buttons.forEach(b=>b.disabled=false)}
+}
+el('login').onsubmit=e=>{
+ e.preventDefault()
+ const signup=e.submitter?.value==='signup'
+ const credentials={email:el('email').value.trim(),password:el('password').value}
+ el('password').value=''
+ cloudTask(async()=>{
+  const data=await request('/auth/v1/'+(signup?'signup':'token?grant_type=password'),'POST',credentials)
+  if(!data.access_token)return 'Check your email for confirmation, then sign in here.'
+  signedIn(data)
+  return 'Signed in for this page session. Choose a backup action.'
+ })
+}
+const endpoint='/rest/v1/offcut_backups'
+el('backup').onclick=()=>{
+ if(!rows.length){el('status').textContent='Save a batch first.';return}
+ if(!confirm('Replace your cloud backup with all '+rows.length+' local entries? Merge first to keep remote changes.'))return
+ cloudTask(async()=>{
+  const snapshot=rows
+  await request(endpoint+'?on_conflict=owner_id','POST',{owner_id:session.user.id,entries:snapshot,saved_at:new Date().toISOString()},{Prefer:'resolution=merge-duplicates,return=minimal'})
+  return snapshot.length+' entries backed up.'
+ })
+}
+function validRow(r){
+ return r&&typeof r.name==='string'&&r.name.length<=50&&typeof r.date==='string'&&Number.isFinite(Date.parse(r.date))&&
+ typeof r.actual==='boolean'&&Number.isInteger(r.planned)&&Array.isArray(r.inputs)&&r.inputs.length===5&&
+ r.inputs.every(v=>typeof v==='string'&&/^[0-9, .eE+\-]*$/.test(v))&&
+ (r.actual?Number.isInteger(r.opened)&&r.opened>=0&&Number.isFinite(r.grams)&&r.grams>=0:r.opened===null&&r.grams===null)
+}
+el('restore').onclick=()=>cloudTask(async()=>{
+ const [backup]=await request(endpoint+'?select=entries,saved_at','GET')
+ if(!backup)return 'No cloud backup found.'
+ if(!Array.isArray(backup.entries)||!backup.entries.every(validRow))throw Error('Invalid backup. No changes made.')
+ const merged=new Map(rows.map(r=>[r.date,r]))
+ const count=merged.size
+ for(const r of backup.entries)if(!merged.has(r.date))merged.set(r.date,r)
+ const added=merged.size-count
+ if(!added)return 'No new entries. Local versions kept.'
+ if(!confirm('Add '+added+' missing entries from '+new Date(backup.saved_at).toLocaleString()+'? Existing local versions will be kept.'))return 'Merge cancelled.'
+ await persist([...merged.values()].sort((a,b)=>b.date.localeCompare(a.date)),'Backup merged.')
+ return added+' entries restored.'
+})
+el('forget').onclick=()=>{
+ if(confirm('Permanently delete your cloud backup? Local entries will remain.'))cloudTask(async()=>{
+  await request(endpoint+'?owner_id=eq.'+session.user.id,'DELETE')
+  return 'Cloud backup removed.'
+ })
+}
+el('logout').onclick=()=>cloudTask(async()=>{
+ try{await request('/auth/v1/logout?scope=local','POST')}
+ finally{signedIn(null);el('login').reset()}
+ return 'Signed out.'
+})
 
+openLog().catch(()=>{el('notice').textContent='Cannot open database. Check browser storage and reload.'})
 sample()
 </script></html>
