@@ -4,9 +4,23 @@
 select{display:block;width:100%;font:16px Arial;padding:10px;margin:6px 0 18px;background:#fafbf8;color:inherit;border:1px solid #ccd5cd;border-radius:8px}
 [hidden]{display:none!important}.entry{border-top:1px solid #ddd;padding:12px 0;overflow-wrap:anywhere}.entry p{flex:1;min-width:140px}#summary{margin:16px 0;font-weight:bold}button:disabled{opacity:.5;cursor:default}
 @media print{#cloud,#journal{display:none}}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:24px}nav button{background:transparent}nav .active,#theme:hover{background:#163f36;color:white}
+body{background:#f1f4ef}h1{font:bold clamp(32px,4vw,48px) Arial;letter-spacing:-2px}
+header b{font-size:30px}section,aside{box-shadow:0 5px 22px #18393208}textarea{font:16px monospace;width:100%;padding:10px;border:1px solid #ccd5cd;border-radius:8px;margin:6px 0 16px}
+#board{width:100%;position:relative;background:repeating-linear-gradient(45deg,#dde5df 0 3px,#f8faf7 3px 8px);overflow:hidden;outline:1px solid #728e83}
+.tile{position:absolute;touch-action:none;cursor:grab;border-radius:2px;padding:0;background:#91d9b9;color:#13392f;overflow:hidden;border:1px solid #246553;font-size:clamp(10px,1.2vw,16px)}
+.tile:nth-child(3n){background:#ffbb79}.tile:nth-child(3n+1){background:#b6cafa}
+#coords,#tasks{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 monospace;margin-bottom:16px}
+.qr{background:white;color:black;text-align:center;padding:8px;max-width:230px;overflow-wrap:anywhere}.qr svg{max-width:100%;height:auto}
+section,aside,.pair>*{min-width:0}#state,#member,.entry{overflow-wrap:anywhere}
+progress{accent-color:#278366;width:100%}.metrics b{font-size:clamp(17px,2.2vw,30px);overflow-wrap:anywhere}
+@media screen{body.dark{background:#0d201d;color:#edf8ef}.dark section,.dark aside,.dark input,.dark textarea,.dark select{background:#18332e;color:#eef8f3;border-color:#41675d}.dark p,.dark footer{color:#bdd4ca}.dark button:not(.tile){background:#295248;color:white}.dark button.active,.dark .primary{background:#d5fc88!important;color:#102d24!important}.dark .note{color:#19352a}}
+@media print{nav,header,#sheetForm,#sheetTip,#addStock,#analytics .line button{display:none}*{print-color-adjust:exact}#rack .entry{break-inside:avoid}}
+@media print{.labelPrint *{visibility:hidden}.labelPrint .selected,.labelPrint .selected *{visibility:visible}.selected{position:absolute;top:0;left:0}}
 </style>
-<header><b>◩ Offcut</b><small>School workshop &nbsp; / &nbsp; Material planning</small><button onclick="sample()">Load example ↻</button></header>
-<main><h1>Give scraps a second cut.</h1>
+<header><b>◩ Offcut</b><small>Workshop &nbsp; / &nbsp; Material recovery</small><button id=theme>Dark mode</button></header>
+<main><nav id=tabs></nav>
+<div id=strips><div class=line><h1>Strip planner</h1><button onclick="sample()">Load example ↻</button></div>
 <article><aside><h2>Project inputs</h2><p>Use matching strips of one material and cross-section. Enter lengths in mm, separated by commas.</p>
 <form id=job>
 <label>Offcuts on hand<input id=stock required></label>
@@ -21,6 +35,8 @@ select{display:block;width:100%;font:16px Arial;padding:10px;margin:6px 0 18px;b
 <div class=line><h2>Workshop log</h2><button id=download>Export CSV ↓</button></div>
 <p>Save a plan now or record a completed batch with measured results. Entries stay on this device until you choose to back up. Export before clearing site data.</p>
 <form id=record>
+<label>Material and thickness<input id=medium maxlength=35 placeholder="Pine 12 mm"></label>
+<div class=pair><label>Price / strip ₹<input id=price type=number min=0 max=1000000 step=.01></label><label>Typical waste g<input id=reference type=number min=0 max=999999 step=any></label></div>
 <div class=pair><label>Batch name<input id=batch required maxlength=50 pattern=".*\S.*" placeholder="Class A · pine"></label>
 <label>Entry type<select id=kind><option value=plan>Saved plan</option><option value=actual>Completed batch</option></select></label></div>
 <div class=pair id=measure hidden>
@@ -30,6 +46,22 @@ select{display:block;width:100%;font:16px Arial;padding:10px;margin:6px 0 18px;b
 <button id=save disabled class=primary>Save entry</button><button id=cancel type=button hidden>Cancel update</button></form>
 <p role=status id=notice></p><div id=summary></div><div class=pair style="margin-top:16px"><label>Find a batch<input type=search id=search placeholder="Search by name"></label><label>Show<select id=filter><option value=all>All entries</option><option value=plan>Plans</option><option value=actual>Completed</option></select></label></div><div id=entries></div>
 </section>
+</div>
+<div id=sheets hidden>
+<h1>Sheet studio</h1>
+<article><aside><form id=sheetForm>
+<label>Sheet material<input id=sm required value="Plywood 6 mm" maxlength=35></label>
+<div class=pair><label>Width · mm<input id=sw type=number min=10 max=10000 required value=1200></label><label>Height · mm<input id=sh type=number min=10 max=10000 required value=800></label></div>
+<label>Parts · width × height × count<textarea id=parts required rows=5>600x350x2
+400x250x2
+240x180x3</textarea></label>
+<div class=pair><label>Gap · mm<input type=number min=0 max=50 value=3 id=gap required></label><label>Rotation<select id=rot><option>90° allowed</option><option>Fixed grain</option></select></label></div>
+<button class=primary>Optimize layout →</button></form><p>Up to 40 rectangles. Gap separates parts. Check machine clearance and cut sequence before production.</p></aside>
+<section><div id=sheetStats></div><div id=board></div><p id=sheetTip role=status></p><div id=coords></div><button id=keep>Save largest free rectangle</button> <button onclick="print()">Print layout</button></section></article></div>
+<div hidden id=rack><h1>Material rack</h1><section><form id=addStock><label>Material & thickness<input id=mat required maxlength=35 placeholder="Plywood 6 mm"></label>
+<div class=pair><label>Length · mm<input id=lengthMm type=number min=1 max=10000 required></label><label>Width · 0 for strip<input id=widthMm type=number min=0 max=10000 required value=0></label></div><button class=primary>Add to rack</button></form>
+<p>Scan a label with your phone camera to open its material and dimensions. Rack quantities are local. Remove a piece after use.</p><div id=items></div></section></div>
+<div id=analytics hidden><h1>Impact report</h1><section><div class=line><label>Completion month<input type=month id=month></label><button onclick="print()">Print / PDF</button><button id=exportReport>Report CSV</button></div><div id=figures></div><h2>Material recommendations</h2><p id=model></p><div id=history></div></section></div>
 <section id=cloud style="margin-top:20px">
 <div class=line><h2>Cloud backup</h2><small id=state>Device only</small></div>
 <p>One private backup per account. Back up manually after changes. Local records remain on this browser after sign-out.</p>
@@ -38,6 +70,10 @@ select{display:block;width:100%;font:16px Arial;padding:10px;margin:6px 0 18px;b
 <button class=primary>Sign in</button> <button style="margin-top:10px" value=signup>Create account</button>
 </form>
 <div id=actions hidden><div class=line><button id=backup>Back up log</button><button id=restore>Merge backup</button><button id=forget>Delete backup</button><button id=logout>Sign out</button></div></div>
+<div id=team hidden><h2>Workshop handoffs</h2><p id=member></p><form id=share>
+<label>Teammate account ID<input id=recipient required pattern="[0-9a-fA-F-]{36}"></label>
+<div class=pair><label>Job name<input id=taskName required maxlength=80></label><label>Current plan<select id=which><option value=strip>Strip cut list</option><option value=sheet>Sheet layout</option></select></label></div>
+<button class=primary>Assign plan</button></form><p>Share only the current cut list with a registered teammate. Ask them for the account ID displayed here.</p><button id=refresh>Refresh board</button><div id=tasks></div></div>
 <p id=status role=status></p>
 </section>
 <footer>OFFCUT &nbsp; / &nbsp; Planning estimates only. Check dimensions and material condition before use. Calculations run locally. Cloud backup is optional.</footer></main>
@@ -74,7 +110,7 @@ function solve(stock,parts,size,loss){
  }
  throw Error('A piece including cut loss is too long for available stock. Check lengths.')
 }
-let remaining,plannedCount
+let remaining,plannedCount,allNew
 const out=el('output')
 function list(id){
  const s=el(id).value.trim()
@@ -102,6 +138,7 @@ function render(){
  const left=bins.map(b=>b.left).filter(Boolean)
  let baseline
  try{baseline=solve([],parts,size,loss).k}catch{baseline=null}
+ allNew=baseline
  const reuse=bins.slice(0,stock.length).flatMap(b=>b.cuts).reduce((s,p)=>s+p.n,0)
  const segment=(n,c,l)=>n?'<span class="'+c+'" style="width:'+100*n/l+'%">'+(n/l>.095?n:'')+'</span>':''
  out.innerHTML=`<div class=metrics><div><b>${baseline===null?'—':baseline-k}</b>New strips avoided</div><div><b>${reuse}</b>mm reused</div><div><b>${k}</b>New strips needed</div></div>
@@ -157,6 +194,7 @@ function displayLog(){
    resetEdit()
    fields.forEach((k,i)=>el(k).value=row.inputs[i])
    el('batch').value=row.name
+   for(const k of ['price','reference','medium'])el(k).value=row[k]??''
    resetMeasurements()
    render()
    window.scrollTo(0,0)
@@ -247,7 +285,7 @@ el('record').onsubmit=async e=>{
  e.preventDefault()
  if(!remaining){el('notice').textContent='Calculate a valid plan before saving.';return}
  const actual=el('kind').value==='actual'
- const row={name:el('batch').value.trim(),date:editing?.date||new Date().toISOString(),inputs:fields.map(k=>el(k).value),planned:plannedCount,actual,opened:actual?+el('opened').value:null,grams:actual?+el('grams').value:null}
+ const row={medium:el('medium').value.trim(),reference:el('reference').value===''?null:+el('reference').value,price:el('price').value===''?null:+el('price').value,baseline:allNew,completed:actual?(editing?.completed||new Date().toISOString()):null,name:el('batch').value.trim(),date:editing?.date||new Date().toISOString(),inputs:fields.map(k=>el(k).value),planned:plannedCount,actual,opened:actual?+el('opened').value:null,grams:actual?+el('grams').value:null}
  el('save').disabled=true
  try{
   await persist(editing?rows.map(r=>r===editing?row:r):[row,...rows],actual?'Measurements recorded.':'Plan saved.')
@@ -273,6 +311,9 @@ const publicKey='sb_publishable_xrdj-fbMH7C5tLQCrxfkDQ_7dVm82Qt'
 let session=null
 function signedIn(value){
  session=value
+ el('team').hidden=!value
+ el('member').textContent=value?'Your account ID · '+value.user.id:''
+ el('tasks').replaceChildren()
  el('state').textContent=value?value.user.email:'Device only'
  el('actions').hidden=!value
  el('login').hidden=!!value
@@ -323,7 +364,7 @@ el('backup').onclick=()=>{
  })
 }
 function validRow(r){
- return r&&typeof r.name==='string'&&r.name.length<=50&&typeof r.date==='string'&&Number.isFinite(Date.parse(r.date))&&
+ return r&&(!r.medium||typeof r.medium==='string')&&[r.price,r.reference,r.baseline].every(n=>n==null||Number.isFinite(n))&&(!r.completed||typeof r.completed==='string')&&typeof r.name==='string'&&r.name.length<=50&&typeof r.date==='string'&&Number.isFinite(Date.parse(r.date))&&
  typeof r.actual==='boolean'&&Number.isInteger(r.planned)&&Array.isArray(r.inputs)&&r.inputs.length===5&&
  r.inputs.every(v=>typeof v==='string'&&/^[0-9, .eE+\-]*$/.test(v))&&
  (r.actual?Number.isInteger(r.opened)&&r.opened>=0&&Number.isFinite(r.grams)&&r.grams>=0:r.opened===null&&r.grams===null)
@@ -355,4 +396,4 @@ el('logout').onclick=()=>cloudTask(async()=>{
 
 openLog().catch(()=>{el('notice').textContent='Cannot open database. Check browser storage and reload.'})
 sample()
-</script></html>
+</script><script src=qr.js></script><script src=studio.js></script></html>

@@ -10,7 +10,7 @@ In the included simulation, the first class alone leaves lengths of 697, 244 and
 
 ## How we built it
 
-The app runs offline in a single HTML file. A JavaScript search tries increasing numbers of new strips, accounting for material lost with each cut. It backtracks when a placement blocks another piece and skips equivalent layouts. CSS draws the resulting plan to scale. Node.js tests check the example, capacity limits and material balance.
+The app runs offline in a static HTML and JavaScript app. A JavaScript search tries increasing numbers of new strips, accounting for material lost with each cut. It backtracks when a placement blocks another piece and skips equivalent layouts. CSS draws the resulting plan to scale. Node.js tests check the example, capacity limits and material balance.
 
 The workshop log stores plans in IndexedDB, offers optional private Supabase backups across devices and lets teachers record actual new strips opened and discarded weight after each batch. A CSV export separates estimates from completed batches for analysis.
 
@@ -20,4 +20,4 @@ Small workshops can lose useful stock when one class cuts long strips into remna
 
 ## What's next
 
-Pilot the workflow with two classes, label reserved pieces by class and add a shared rack inventory that teachers can correct after measuring actual leftovers.
+Pilot the workflow with two classes, measure how frequently labeled remnants are reused and add a shared rack inventory that teachers can correct after measuring actual leftovers.
