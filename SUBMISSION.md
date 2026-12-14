@@ -12,7 +12,7 @@ In the included simulation, the first class alone leaves lengths of 697, 244 and
 
 The app runs offline in a single HTML file. A JavaScript search tries increasing numbers of new strips, accounting for material lost with each cut. It backtracks when a placement blocks another piece and skips equivalent layouts. CSS draws the resulting plan to scale. Node.js tests check the example, capacity limits and material balance.
 
-The workshop log saves plans locally and lets teachers record actual new strips opened and discarded weight after each batch. A CSV export separates estimates from completed batches for analysis.
+The workshop log stores plans in IndexedDB, offers optional private Supabase backups across devices and lets teachers record actual new strips opened and discarded weight after each batch. A CSV export separates estimates from completed batches for analysis.
 
 ## Waste problem and measurement
 
