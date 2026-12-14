@@ -1,0 +1,49 @@
+name: Offcut container
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: offcut-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test planners
+        run: |
+          node --check studio.js
+          node test.js
+      - name: Build and smoke test
+        run: |
+          docker compose config --quiet
+          docker compose up --build --detach --wait --wait-timeout 90
+          test "$(curl -fsS http://127.0.0.1:8080/healthz)" = ok
+          curl -fsS http://127.0.0.1:8080/ | cmp - index.html
+          for file in studio.js qr.js; do
+            curl -fsS "http://127.0.0.1:8080/$file" | cmp - "$file"
+          done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/test.js)" = 404
+      - name: Publish tested image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          image=ghcr.io/giri2412/arbiter
+          for tag in "$GITHUB_SHA" latest; do
+            docker tag offcut:local "$image:$tag"
+            docker push "$image:$tag"
+          done
+      - if: always()
+        run: |
+          docker compose logs
+          docker compose down

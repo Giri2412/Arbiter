@@ -49,3 +49,18 @@ Local k-nearest-neighbor regression compares the active strip plan with complete
 ## Team
 
 Apply tasks.sql after offcut.sql on a fresh Supabase project. Share your account ID with a teammate. A sender assigns the active strip list or sheet coordinates, the recipient updates progress and the sender can withdraw the assignment. Refresh the board for updates. Plans are snapshots. Shared tasks do not grant access to private backups.
+
+## Docker
+
+Install Docker with Compose v2. From the repository root, run
+
+```sh
+docker compose up -d --build --wait
+curl http://127.0.0.1:8080/healthz
+```
+
+Open [Offcut locally](http://127.0.0.1:8080/). The health endpoint returns `ok`. Set OFFCUT_PORT to change the host port. Run `docker compose logs` for diagnostics and `docker compose down` to stop. Repeat the build command after pulling changes.
+
+The container serves the frontend on loopback. Browser data is separate for each origin. Supabase features still use the configured remote project. QR labels keep the public GitHub Pages address so phones can open them.
+
+[Container CI](https://github.com/Giri2412/Arbiter/actions/workflows/container.yml) checks the planners, builds the image, waits for health and compares the served files. Successful pushes to main publish `ghcr.io/giri2412/arbiter:latest` and a full commit SHA tag. Private packages require registry login. GitHub Pages remains independent.
