@@ -22,12 +22,12 @@ Pilot with a school workshop, add reusable bin labels and shared inventory, then
 
 [Read the hackathon submission and pilot plan](SUBMISSION.md)
 
-## Workshop log
+## Workshop log and cloud backup
 
-When both classes have requests, the comparison runs the first class alone and passes its remaining stock to the second. The example shows one new strip separately and zero together. The dashboard above compares against buying all stock new.
+1. Save a named plan. Search by name or filter by status. Choose **Complete plan** to enter measured waste and fresh strips without duplicating the plan. **Edit results** corrects a completed batch. Totals and CSV always include the full log.
+2. Entries live in IndexedDB. The first launch imports the previous localStorage log on the same origin. Use the same browser and site address. Local files and published sites have separate storage.
+3. For optional cloud backup, create an account or sign in with the existing Supabase project's credentials. Confirm email if prompted. The sign-in session lives in memory until reload or sign-out.
+4. **Back up log** replaces the account's single backup with every entry on this device. **Merge backup** adds missing entries by creation timestamp. Local versions win conflicts, including older local versions. Deleting a local entry leaves the cloud copy intact until you replace or delete the backup.
+5. On shared computers, use a separate browser profile. Signing out leaves the local log accessible. Export CSV before clearing site data.
 
-1. Calculate a plan, enter a batch name and save it. Restore inputs to recalculate a saved entry.
-2. After the job, choose **Completed batch** and enter the actual number of fresh strips opened and discarded weight in grams. This creates a separate entry. Record each completed batch once.
-3. Only completed entries contribute to totals. Export CSV includes both types. Delete an incorrect entry and record it again.
-
-The log uses local browser storage for this site and device. It does not sync. Storage for local files may vary across browsers. Export regularly, especially before clearing site data.
+Cloud storage uses Supabase Auth and PostgreSQL. The [schema](offcut.sql) is already installed on the configured project. For a fork, use your own Supabase project, apply the schema once and change base and publicKey in index.html. Only a publishable key belongs in the client. The backup limit is 2 MB of JSON per account.
