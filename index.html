@@ -65,12 +65,18 @@ progress{accent-color:#278366;width:100%}.metrics b{font-size:clamp(17px,2.2vw,3
 <section id=cloud style="margin-top:20px">
 <div class=line><h2>Cloud backup</h2><small id=state>Device only</small></div>
 <p>One private backup per account. Back up manually after changes. Local records remain on this browser after sign-out.</p>
-<form id=login>
+<div id=pending hidden><h2>Check your inbox</h2><p id=sentTo></p>
+<button id=pendingLogin>Continue to sign in</button> <button id=againMail>Resend confirmation</button></div>
+<form id=resetForm hidden>
+<label>New password<input id=newPass required type=password autocomplete=new-password minlength=8></label>
+<label>Confirm new password<input id=repeatNew required type=password autocomplete=new-password minlength=8></label>
+<button>Save new password</button> <button type=button id=cancelReset>Cancel</button></form>
+<form id=login><div class=line><h2 id=authTitle>Sign in</h2><button type=button id=switchAuth>Create account</button></div>
 <p id=hint></p>
 <div class=pair><label>Email<input id=email type=email required autocomplete=username></label><label>Password<input type=password id=password required minlength=1 autocomplete=current-password></label></div>
 <label id=repeat hidden>Confirm password<input id=again type=password required disabled autocomplete=new-password></label>
 <button class=primary id=submitAuth>Sign in</button>
-<div class=line style="margin-top:12px"><button type=button id=switchAuth>Create account</button><button type=button id=resend>Resend confirmation</button></div>
+<div class=line style="margin-top:12px"><button type=button id=forgot>Forgot password?</button><button type=button id=resend>Resend confirmation</button></div>
 </form>
 <div id=actions hidden><div class=line><button id=backup>Back up log</button><button id=restore>Merge backup</button><button id=forget>Delete backup</button><button id=logout>Sign out</button></div></div>
 <div id=team hidden><h2>Workshop handoffs</h2><p id=member></p><form id=share>
@@ -334,11 +340,13 @@ async function request(path,method,body,headers={}){
   const messages={
    email_address_invalid:'Email address rejected. Check the spelling and use a real inbox. If the address is valid, the project email service may restrict recipients.',
    email_address_not_authorized:'This project cannot send email to that address. The administrator must configure an email provider.',
-   invalid_credentials:'Email or password incorrect. If you are new, select Create account. Otherwise check your details and confirm your email.',
    email_not_confirmed:'Confirm your email first. Check spam or use Resend confirmation.',
    user_already_exists:'This account may already exist. Sign in instead.',
    email_exists:'This account may already exist. Sign in instead.',
    over_email_send_rate_limit:'Email limit reached. Wait before requesting another confirmation.'
+  }
+  if(problem.error_code==='invalid_credentials'||problem.code==='invalid_credentials'||problem.msg==='Invalid login credentials'){
+   throw Error('Sign-in failed. Check your email and password, or choose Forgot password. For a new account, choose Create account and confirm your email.')
   }
   throw Error(messages[problem.error_code||problem.code]||(response.status===429?'Too many attempts. Please wait and retry.':problem.msg||problem.message||'Request failed. Check your account and retry.'))
  }
@@ -356,6 +364,8 @@ async function cloudTask(fn){
 let registering=false
 function authMode(create){
  registering=create
+ el('authTitle').textContent=create?'New account':'Sign in'
+ el('forgot').hidden=create
  el('password').value=''
  el('password').minLength=create?8:1
  el('password').autocomplete=create?'new-password':'current-password'
@@ -377,7 +387,7 @@ function address(){
  }
  return email
 }
-const redirect='?redirect_to='+encodeURIComponent('https://giri2412.github.io/Arbiter/')
+const redirect='?redirect_to='+encodeURIComponent(location.protocol==='file:'?'https://giri2412.github.io/Arbiter/':location.origin+location.pathname)
 const confirmation='Check your inbox and spam folder for a confirmation link. After confirming, return here and sign in. If you already have an account, sign in directly.'
 el('resend').onclick=()=>{
  const email=address()
@@ -400,6 +410,9 @@ el('login').onsubmit=e=>{
   if(!data?.access_token){
    if(!signup)throw Error('No session returned. Please sign in again.')
    authMode(false)
+   el('login').hidden=true
+   el('pending').hidden=false
+   el('sentTo').textContent='Confirm your email at '+email+' before signing in. Already registered? Continue to sign in or reset your password.'
    return confirmation
   }
   authMode(false)
@@ -408,12 +421,78 @@ el('login').onsubmit=e=>{
  })
 }
 authMode(false)
+const recoveryKey='offcut.recovery.verifier'
+let recoveryToken=null
+function backToLogin(){
+ recoveryToken=null
+ el('resetForm').reset()
+ el('resetForm').hidden=el('pending').hidden=true
+ el('login').hidden=false
+ authMode(false)
+}
+el('pendingLogin').onclick=el('cancelReset').onclick=backToLogin
+el('againMail').onclick=()=>el('resend').click()
+function base64url(bytes){
+ return btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
+}
+el('forgot').onclick=()=>{
+ const email=address()
+ if(!email)return
+ cloudTask(async()=>{
+  const verifier=base64url(crypto.getRandomValues(new Uint8Array(48)))
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))
+  const previous=localStorage.getItem(recoveryKey)
+  localStorage.setItem(recoveryKey,verifier)
+  try{
+   await request('/auth/v1/recover'+redirect,'POST',{email,code_challenge:base64url(new Uint8Array(digest)),code_challenge_method:'s256'})
+  }catch(err){
+   if(previous)localStorage.setItem(recoveryKey,previous)
+   else localStorage.removeItem(recoveryKey)
+   throw err
+  }
+  el('password').value=''
+  return 'If this email is registered, open the latest reset link in this same browser on this device. Check your spam folder too.'
+ })
+}
+el('resetForm').onsubmit=e=>{
+ e.preventDefault()
+ if(el('newPass').value!==el('repeatNew').value){el('status').textContent='Passwords do not match.';return}
+ if(!recoveryToken)return
+ cloudTask(async()=>{
+  const headers={Authorization:'Bearer '+recoveryToken}
+  await request('/auth/v1/user','PUT',{password:el('newPass').value},headers)
+  backToLogin()
+  await request('/auth/v1/logout?scope=local','POST',undefined,headers).catch(()=>{})
+  return 'Password updated. Sign in with your new password.'
+ })
+}
 function confirmationReturn(){
- const params=new URLSearchParams(location.hash.slice(1))
- if(!params.has('access_token')&&!params.has('error_description'))return
- history.replaceState(null,'',location.pathname+location.search)
+ const url=new URL(location.href)
+ const params=new URLSearchParams(url.hash.slice(1))
+ const code=url.searchParams.get('code')
+ if(!code&&!params.has('access_token')&&!params.has('error_description'))return
+ url.searchParams.delete('code')
+ url.hash=''
+ history.replaceState(null,'',url.href)
  el('navcloud').click()
- el('status').textContent=params.has('error_description')?'The link could not be verified. Request another confirmation email.':'Back from verification. Sign in with your email and password.'
+ if(session)return
+ backToLogin()
+ if(code){
+  cloudTask(async()=>{
+   const verifier=localStorage.getItem(recoveryKey)
+   if(!verifier)return 'Open the reset link in the browser where you requested it, or choose Forgot password again.'
+   const data=await request('/auth/v1/token?grant_type=pkce','POST',{auth_code:code,code_verifier:verifier})
+   if(!data?.access_token||!data.user?.email)throw Error('Invalid link. Request a new password reset.')
+   localStorage.removeItem(recoveryKey)
+   recoveryToken=data.access_token
+   el('email').value=data.user.email
+   el('login').hidden=true
+   el('resetForm').hidden=false
+   return 'Set a new password for '+data.user.email
+  })
+  return
+ }
+ el('status').textContent=params.has('error_description')?'This link may have expired. Request a fresh link.':'Back from verification. Sign in with your email and password.'
 }
 window.addEventListener('DOMContentLoaded',confirmationReturn)
 window.addEventListener('hashchange',confirmationReturn)
